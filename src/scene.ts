@@ -54,6 +54,7 @@ export class HomeScene {
   private snowflakes!: THREE.Points;
   private moon!: THREE.Mesh;
   private frameId = 0;
+  private lastDraw = 0;
   private resizeObserver: ResizeObserver;
   private visibilityObserver: IntersectionObserver;
   private inViewport = true;
@@ -66,8 +67,13 @@ export class HomeScene {
 
   constructor(private host: HTMLElement, private select: (asset: Asset) => void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
-    this.renderer.shadowMap.enabled = true;
+    const gl = this.renderer.getContext(), debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : '';
+    const software = /swiftshader|llvmpipe|software/i.test(gpu);
+    // CPU-only browsers retain the complete model with a smaller render buffer.
+    // Avoid shadow passes that can otherwise block their main thread for seconds.
+    this.renderer.setPixelRatio(software ? 0.75 : Math.min(devicePixelRatio, 1.7));
+    this.renderer.shadowMap.enabled = !software;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
@@ -87,16 +93,18 @@ export class HomeScene {
     this.controls.enablePan = true;
     this.controls.maxTargetRadius = 5;
     this.controls.update();
-    const environment = new RoomEnvironment();
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(environment, 0.04).texture;
-    this.scene.environmentIntensity = 0.55;
-    environment.dispose(); pmrem.dispose();
+    if (!software) {
+      const environment = new RoomEnvironment();
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = pmrem.fromScene(environment, 0.04).texture;
+      this.scene.environmentIntensity = 0.55;
+      environment.dispose(); pmrem.dispose();
+    }
     this.ambient = new THREE.HemisphereLight(0xc6d4ea, 0x4a5141, 2.4);
     this.scene.add(this.ambient);
     this.sun = new THREE.DirectionalLight(0xffe1a9, 4);
     this.sun.position.set(-12, 18, 10); this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 70 });
     this.sun.shadow.bias = -0.0002; this.sun.shadow.normalBias = 0.035;
     this.scene.add(this.sun);
@@ -569,6 +577,8 @@ export class HomeScene {
   private draw = (now: number) => {
     if (this.disposed) return;
     if (!this.inViewport) { this.frameId = requestAnimationFrame(this.draw); return; }
+    if (now - this.lastDraw < 1000 / (this.lowMotion ? 10 : 30)) { this.frameId = requestAnimationFrame(this.draw); return; }
+    this.lastDraw = now;
     this.controls.update();
     const elapsed = (now - this.started) / 1000;
     if (this.view) for (const f of this.flows) {

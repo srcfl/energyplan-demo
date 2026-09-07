@@ -5,9 +5,12 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -17,7 +20,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
-      - run: npx playwright install --with-deps chromium
+      # This runner includes Chromium's system libraries. The app ships fonts.
+      - run: npx playwright install chromium
       - run: npm run test:browser
       - uses: actions/upload-artifact@v4
         if: failure()

@@ -38,10 +38,17 @@ test('production build runs original WASM, then handles clouds, P1 loss and reco
 test('a full autumn day meets the EV target and conserves energy at every recorded step', async ({ page }) => {
   test.setTimeout(240000);
   await page.goto('/'); await ready(page);
+  // Exercise the supported 5 s resolution across the full day. The cloud/P1
+  // and overload tests use the default 1 s loop. This also bounds software-GL CI.
+  await page.getByRole('button', { name: 'System & data' }).click();
+  await page.getByRole('combobox', { name: 'Styrsteg', exact: true }).selectOption('5');
+  await page.getByRole('button', { name: 'Tillämpa & starta ny körning' }).click();
+  await ready(page);
   await page.locator('#speed').selectOption('3600');
   await expect(page.getByRole('button', { name: 'Spela simuleringen', exact: true })).toBeVisible({ timeout: 220000 });
   const run = await runExport(page);
   expect(run.endedAt - run.startedAt).toBe(86400000);
+  expect(run.config.resolutionS).toBe(5);
   expect(run.finalState.evWh).toBeGreaterThanOrEqual(run.config.evWh * run.config.evTargetSoc - 100);
   expect(run.history.length).toBeGreaterThan(1400);
   for (const row of run.history) {
