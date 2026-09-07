@@ -1,5 +1,7 @@
 # Sourceful Energy Lab
 
+[Open the demo](https://srcfl.github.io/energyplan-demo/)
+
 An interactive home energy demo with the real Energyplan 0.2.1 forecasting and
 optimization worker running locally in WebAssembly. The browser renders a 3D
 home and simulates its devices, meter, power flows and control loop. No backend,
@@ -117,6 +119,7 @@ cutaway loads, hardware changes and overload recovery.
 ## Source and license
 
 The demo application, procedural scene and its tests are MIT licensed.
+Browser and font dependency notices are in `public/THIRD-PARTY-NOTICES.txt`.
 The Energyplan engine is proprietary and distributed as an unmodified
 compiled worker, with its binary license, third-party notices, Rust runtime
 notices and public integration schemas in `public/engine/`.
