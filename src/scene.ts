@@ -55,6 +55,8 @@ export class HomeScene {
   private moon!: THREE.Mesh;
   private frameId = 0;
   private resizeObserver: ResizeObserver;
+  private visibilityObserver: IntersectionObserver;
+  private inViewport = true;
   private view: SimulationView | null = null;
   private started = performance.now();
   private disposed = false;
@@ -139,6 +141,8 @@ export class HomeScene {
       this.host.appendChild(node); this.indoorLabels.push({ node, appliance, anchor: appliancePoints[appliance].clone().add(V(0, 1.2, 0)) });
     }
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
+    this.visibilityObserver = new IntersectionObserver(([entry]) => { this.inViewport = entry.isIntersecting; });
+    this.visibilityObserver.observe(host);
     this.frameId = requestAnimationFrame(this.draw);
   }
   private mat(color: number, roughness = 0.7, metalness = 0): Material { return new THREE.MeshStandardMaterial({ color, roughness, metalness }); }
@@ -456,7 +460,7 @@ export class HomeScene {
     });
   }
   private buildFlows() {
-    const hub = V(2.2, 0.23, 5.9);
+    const hub = V(2.2, 0.43, 5.9);
     const specs: { key: FlowKey; color: number; reverse: number; points: THREE.Vector3[] }[] = [
       { key: 'grid', color: palette.grid, reverse: 1, points: [V(-4.5, 0.25, 10), V(-2, 0.24, 9.35), V(2.2, 0.24, 9.3), hub] },
       { key: 'pv', color: palette.solar, reverse: -1, points: [V(1.6, 5.2, -2.8), V(3.05, 4.1, -3), V(3.4, 2.1, -3), V(3.9, 0.25, -3), V(3.9, 0.24, 4.8), hub] },
@@ -467,9 +471,11 @@ export class HomeScene {
     for (const key of Object.keys(appliancePoints) as Appliance[]) specs.push({ key, color: applianceColors[key], reverse: -1,
       points: [appliancePoints[key], V(-1.3, 0.51, appliancePoints[key].z), V(-1.3, 0.52, 3.65), V(0, 0.52, 3.7), V(0, 1.1, 4.8)] });
     for (const spec of specs) {
-      const curve = new THREE.CatmullRomCurve3(spec.points, false, 'catmullrom', 0.1);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 72, 0.027, 6, false), new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.65 }));
-      const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.067, 7, 6), new THREE.MeshBasicMaterial({ color: spec.color }), 14);
+      // Diagram paths float above paving and decking so power is visible.
+      const points = spec.points.map(p => V(p.x, Math.max(0.43, p.y), p.z));
+      const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.1);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 72, 0.042, 8, false), new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.85, toneMapped: false }));
+      const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: spec.color, toneMapped: false }), 14);
       beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage); tube.visible = beads.visible = false; this.scene.add(tube, beads);
       this.flows.push({ ...spec, curve, tube, beads });
     }
@@ -505,7 +511,7 @@ export class HomeScene {
     // The panel roof faces +X = south. +Z is east. Solar azimuth is zero
     // at south, negative in the morning and positive in the afternoon.
     this.sun.position.set(Math.cos(view.weather.azimuth) * 24, Math.max(0.2, view.weather.sun * 32), -Math.sin(view.weather.azimuth) * 24);
-    this.sunVisual.position.set(Math.cos(view.weather.azimuth) * 16, 7 + view.weather.sun * 14, -Math.sin(view.weather.azimuth) * 16);
+    this.sunVisual.position.set(Math.cos(view.weather.azimuth) * 14, 7 + view.weather.sun * 5, -Math.sin(view.weather.azimuth) * 14);
     this.sunVisual.visible = view.weather.sun > 0.02 && view.weather.cloud < 80;
     this.sunVisual.scale.setScalar(0.9 + (1 - daylight) * 0.3);
     this.solarCells.emissiveIntensity = Math.min(0.28, -view.flow.pv / 26000);
@@ -562,6 +568,7 @@ export class HomeScene {
   }
   private draw = (now: number) => {
     if (this.disposed) return;
+    if (!this.inViewport) { this.frameId = requestAnimationFrame(this.draw); return; }
     this.controls.update();
     const elapsed = (now - this.started) / 1000;
     if (this.view) for (const f of this.flows) {
@@ -569,7 +576,7 @@ export class HomeScene {
       const sign = Math.sign(power) * f.reverse;
       const speed = this.lowMotion ? 0 : (0.04 + Math.min(Math.abs(power) / 40000, 0.18)) * sign;
       f.tube.visible = this.energyView; f.beads.visible = active && this.energyView;
-      (f.tube.material as THREE.MeshBasicMaterial).opacity = active ? 0.65 : 0.1;
+      (f.tube.material as THREE.MeshBasicMaterial).opacity = active ? 0.85 : 0.12;
       const count = active ? Math.max(3, Math.min(14, Math.ceil(Math.abs(power) / 650))) : 0;
       f.beads.count = count;
       for (let i = 0; i < count; i++) { const u = ((i / count + elapsed * speed) % 1 + 1) % 1; this.d.position.copy(f.curve.getPointAt(u)); this.d.updateMatrix(); f.beads.setMatrixAt(i, this.d.matrix); }
@@ -618,7 +625,7 @@ export class HomeScene {
     this.renderer.render(this.scene, this.camera); this.frameId = requestAnimationFrame(this.draw);
   };
   dispose() {
-    this.disposed = true; cancelAnimationFrame(this.frameId); this.resizeObserver.disconnect(); this.controls.dispose();
+    this.disposed = true; cancelAnimationFrame(this.frameId); this.resizeObserver.disconnect(); this.visibilityObserver.disconnect(); this.controls.dispose();
     this.scene.traverse(object => { if (object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(m => m.dispose()); } if (object instanceof THREE.Sprite) { object.material.map?.dispose(); object.material.dispose(); } });
     this.scene.environment?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); [...this.labels, ...this.indoorLabels].forEach(l => l.node.remove());
   }
