@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "product": "energyplan",
+  "version": "0.2.1",
+  "source_repository": "srcfl/energyplan",
+  "source_commit": "075f19eddd1480adcf2f5e9e6c502ea5543a5c86",
+  "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
+  "protocol_version": 1,
+  "forecast_protocol_version": 1,
+  "artifacts": {
+    "browser-wasm": {
+      "path": "ftw-solver-browser-wasm.wasm",
+      "target": "wasm32-wasip1"
+    }
+  },
+  "files": {
+    "LICENSE.txt": {
+      "sha256": "8efb23f7bc9449def58c3a12f843757df016b14a0fb05d13aab4f128498b7c13",
+      "bytes": 968
+    },
+    "THIRD-PARTY-NOTICES.txt": {
+      "sha256": "dd245a0ed4b5e75dcc07ae7bdb0366bd60c05dfc93b6ab1f4309d9ba0a99d7e5",
+      "bytes": 14042
+    },
+    "forecast-v1.response.schema.json": {
+      "sha256": "b1eaac87ac7234d133e7bef6cc343321c78a0f9e3d1958e45770637770436999",
+      "bytes": 10989
+    },
+    "forecast-v1.schema.json": {
+      "sha256": "131040c1ce6a7269f99d3114c84dec6d6b853c64bc8de182540928659b99233a",
+      "bytes": 13696
+    },
+    "ftw-solver-browser-wasm.wasm": {
+      "sha256": "025f4a6e9e3254070c1a86859b6b68da90ed28ba7109bee79aa684edceedd96a",
+      "bytes": 548277
+    },
+    "rust-runtime/COPYRIGHT-library.html": {
+      "sha256": "90567e2718bf7fd65a71a3a43c5596488e80e5f51ed02bfea6fec54458b5f3d1",
+      "bytes": 425661
+    },
+    "rust-runtime/licenses/Apache-2.0.txt": {
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+      "bytes": 10280
+    },
+    "rust-runtime/licenses/BSD-2-Clause.txt": {
+      "sha256": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
+      "bytes": 1267
+    },
+    "rust-runtime/licenses/CC-BY-SA-4.0.txt": {
+      "sha256": "23ee78c8bae49cf08ea2f0c84945c66b987ebe4520881fb51b3dad4fb43d07c2",
+      "bytes": 20137
+    },
+    "rust-runtime/licenses/GCC-exception-3.1.txt": {
+      "sha256": "a3966c9410ef94a1efbfa9ec04e9c1994026a70623fbf0885ce36737bfba3b54",
+      "bytes": 3320
+    },
+    "rust-runtime/licenses/GPL-2.0-only.txt": {
+      "sha256": "54b212ba1f97f6948fa5486239ab505dd820b02e50cbfd296b4062c8609a70af",
+      "bytes": 17642
+    },
+    "rust-runtime/licenses/GPL-3.0-or-later.txt": {
+      "sha256": "05315fce6c35f79b8a35454828995fa26336f235895ac64557abc028f4ffcea2",
+      "bytes": 34795
+    },
+    "rust-runtime/licenses/ISC.txt": {
+      "sha256": "0ff61769b238634e042ab759dddfd104a8e69d091e3600ae3410e401a6164381",
+      "bytes": 730
+    },
+    "rust-runtime/licenses/LLVM-exception.txt": {
+      "sha256": "e34c58338bd89d43e709e226610d8f32b3e3c47f4ad9a99a8dc1d4ac7842488e",
+      "bytes": 919
+    },
+    "rust-runtime/licenses/MIT.txt": {
+      "sha256": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0",
+      "bytes": 1078
+    },
+    "rust-runtime/licenses/NCSA.txt": {
+      "sha256": "39cb0234065c92b9e6cee3830cbb52b1aa289aa8fe9ba2e66730fec5cf05c630",
+      "bytes": 1676
+    },
+    "rust-runtime/licenses/OFL-1.1.txt": {
+      "sha256": "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd",
+      "bytes": 4016
+    },
+    "rust-runtime/licenses/Unicode-3.0.txt": {
+      "sha256": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443",
+      "bytes": 1995
+    }
+  }
+}

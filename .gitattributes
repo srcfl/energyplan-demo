@@ -1,0 +1,3 @@
+public/engine/** linguist-vendored=true -whitespace
+public/data/** linguist-generated=true
+*.wasm binary
