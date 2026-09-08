@@ -4,6 +4,7 @@ import modes from './engine/modes.json';
 import { advanceBaseline, createBaselines } from './baseline';
 import { householdPower, pvPower, priceAt, weatherAt, splitHousehold } from './environment';
 import { controlStep, efficiency, evSteps, fuseStep } from './physics';
+import { electricalFlow } from './electrical';
 import { DEFAULT_CONFIG, civil, clock, clamp, type Asset, type ControlPolicy, type Dataset, type Event, type ForecastPoint, type Profile, type Season, type SimulationView, type SystemConfig, type WeatherMode } from './model';
 
 const Q = 900000, MIN = 60000, DAY = 86400000;
@@ -342,7 +343,7 @@ export class Simulation {
     const data = { schemaVersion: 1, kind: 'simulated-run', engine: 'Energyplan 0.2.1 WebAssembly',
       scenario: this.view.season, startedAt: this.view.startTime, endedAt: this.view.time, config: this.view.config,
       sources: { weather: this.view.dataset?.weatherUrl, price: this.view.dataset?.priceUrls, household: 'FTW aggregate quarter-hour template' },
-      energy: this.view.energy, finalState: this.view.physical, currentFlow: this.view.flow,
+      energy: this.view.energy, finalState: this.view.physical, currentFlow: this.view.flow, electrical: electricalFlow(this.view),
       householdLoads: this.view.householdLoads, policy: this.view.policy, occupancy: { residents: this.view.residents, atHome: this.view.atHome },
       fuse: { tripped: this.view.fuseTripped, heat: this.view.fuseHeat, peakA: this.view.peakA },
       baselines: this.view.baselines,

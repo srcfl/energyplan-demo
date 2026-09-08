@@ -1,0 +1,48 @@
+.electrical-panel { margin-top: 18px; padding: 22px 24px 17px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.electrical-panel .section-heading { gap: 14px; flex-wrap: wrap; }
+.electrical-panel .section-heading > span { display: flex; align-items: center; gap: 8px; }
+.electrical-panel .outline-button { margin-left: auto; padding: 7px 10px; font-size: 9px; }
+.electrical-domains { display: flex; gap: 15px; font-size: 9px; margin-left: 10px; }
+.electrical-domains span:first-child { color: #f6c96d; }
+.electrical-domains span:last-child { color: #6fe0bb; }
+.electrical-scroll { overflow-x: auto; max-width: 100%; margin-top: 14px; overscroll-behavior-x: contain; scrollbar-color: #6f8758 transparent; }
+.electrical-scroll svg { display: block; width: 100%; min-width: 920px; height: auto; font-family: 'Inter Variable', sans-serif; }
+.dc-zone { fill: #f6c96d04; stroke: #f6c96d20; stroke-dasharray: 4 5; }
+.zone-title { fill: #d0b579; font-size: 9px; letter-spacing: 1px; }
+.electrical-wire { --wire-color: #6fe0bb; fill: none; stroke: var(--wire-color); stroke-linecap: round; }
+.electrical-wire.solar { --wire-color: #f6c96d; }
+.electrical-wire.battery { --wire-color: #8dc7ff; }
+.electrical-wire.ev { --wire-color: #ba9aef; }
+.wire-track { stroke-width: 2; opacity: .2; }
+.active .wire-track { opacity: .55; }
+.wire-motion { stroke-width: 5; stroke-dasharray: .01 20; animation: wire-flow var(--wire-seconds, 3s) linear infinite; }
+.wire-motion.reverse { animation-direction: reverse; }
+@keyframes wire-flow { to { stroke-dashoffset: -80; } }
+.electrical-node rect { fill: #1a241d; stroke: #bfd8ab30; }
+.electrical-node.solar rect { stroke: #f6c96d50; }
+.electrical-node.battery rect { stroke: #8dc7ff50; }
+.electrical-node.inverter rect { fill: #26312a; stroke: #b8d6c070; stroke-width: 1.5; }
+.electrical-node.ac rect { stroke: #6fe0bb45; }
+.electrical-node.ev rect { stroke: #ba9aef50; }
+.electrical-node.data rect { fill: #192420; stroke: #8aada84d; stroke-dasharray: 3 3; }
+.node-name { fill: #d8e5ce; font-size: 12px; font-weight: 550; }
+.node-power { fill: #e8efdf; font-family: 'Space Grotesk Variable', sans-serif; font-size: 16px; letter-spacing: -.3px; }
+.solar .node-power { fill: #f6c96d; }
+.battery .node-power { fill: #8dc7ff; }
+.inverter .node-power { fill: #a6e7c3; font-size: 22px; }
+.ev .node-power { fill: #cfb5f5; }
+.node-note { fill: #9cad95; font-size: 10px; }
+.wire-value { fill: #bcf1da; font-size: 14px; font-weight: 500; }
+.wire-caption { fill: #90a48c; font-size: 10px; }
+.data-wire { fill: none; stroke: #7b999c; stroke-width: 1; stroke-dasharray: 4 5; }
+.data-caption { fill: #87a4a4; font-size: 9px; }
+.electrical-note { font-size: 9px; line-height: 1.8; color: #91a181; margin: 10px 0 0; max-width: 1120px; }
+.inverter-dot { background: #6fe0bb; }
+.label-inverter .label-dot { background: #6fe0bb; }
+.scene-host[data-energy-view=true] .label-inverter { border-color: #6fe0bb99; }
+.scene-label small { font-size: 8px; color: #acbda0; font-variant-numeric: tabular-nums; }
+.scene-label strong { font-variant-numeric: tabular-nums; }
+.scene-label-leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: hidden; }
+.scene-label-leaders path { fill: none; stroke-width: 1; opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .wire-motion { animation: none; } }
+@media (max-width: 640px) { .electrical-panel { padding: 17px 14px; } .electrical-domains { order: 3; width: 100%; margin: 0; } .electrical-note { font-size: 9px; } }

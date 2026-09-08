@@ -1,4 +1,5 @@
 import { clamp, civil, type Dataset, type Profile, type SystemConfig, type Weather, type WeatherMode, type HouseholdLoads } from './model';
+import { efficiency } from './physics';
 
 export function solarPosition(time: number, latitude: number, longitude: number) {
   // Approximate solar geometry (not a surveyed roof/shading model).
@@ -41,7 +42,7 @@ export function weatherAt(data: Dataset, time: number, mode: WeatherMode = 'hist
 export function pvPower(weather: Weather, config: SystemConfig) {
   const cellTemp = weather.temp + weather.tilted * 0.028;
   const thermal = clamp(1 - 0.0035 * (cellTemp - 25), 0.75, 1.1);
-  return Math.min(config.inverterW, config.pvW * weather.tilted / 1000 * 0.94 * thermal);
+  return Math.min(config.inverterW, config.pvW * weather.tilted / 1000 * efficiency.pv * thermal);
 }
 
 export function householdPower(profile: Profile, time: number, weather: Weather, config: SystemConfig) {

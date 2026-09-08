@@ -31,6 +31,9 @@ fetch weather, prices or household telemetry from external services.
 
 - Rotate the home, zoom and open **Visa energiflöden** for an illustrated
   cutaway with heat pump, AC, kitchen, sauna and household equipment.
+  Follow power in kW and current in A through two DC solar strings and a DC
+  battery into Sungrow, then through its shared AC port to the distribution
+  board, grid, household and Easee. The wiring diagram shows the same flows.
 - Change season, weather, starting time and speed. Snow, fallen and falling
   leaves, blossoms, clouds, rain, sun, moon and lighting change in the scene.
   A small bird flies between the trees; a cat sometimes crosses the garden.
@@ -101,6 +104,18 @@ does not yet reduce the solar model. Solar production uses historical panel
 irradiance, temperature derating and inverter clipping, with no surveyed
 shading model. The scene's south-facing roof, sun path and rotating compass
 share the same coordinate system.
+
+The DC view uses the plant's existing lumped loss factors: 6% for solar and
+4% in each battery direction. It does not add losses again or claim a measured
+Sungrow efficiency curve. The planner and daily chart use AC-equivalent power.
+Current is calculated from power and voltage, with 230 V phase-to-neutral and
+unity power factor on AC. Two series solar strings split the panels evenly.
+Their reference voltages, 443 V and 411 V, come from a box reading on 8 September
+2026; 12 panels per string is an assumption. Panel count scales string voltage.
+Battery voltage defaults to an editable 200 V example. The model does not
+enforce MPPT voltage limits or simulate reactive power. These are simulated
+currents, not a live hardware feed. Zap receives P1 data, not electrical power
+through the illustrated data link.
 
 ## Checks
 

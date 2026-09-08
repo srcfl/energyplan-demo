@@ -1,6 +1,6 @@
 import { clamp, type Flow, type PhysicalState, type SystemConfig } from './model';
 
-export const efficiency = { charge: 0.96, discharge: 0.96, ev: 0.92 };
+export const efficiency = { pv: 0.94, charge: 0.96, discharge: 0.96, ev: 0.92 };
 export const evSteps = (maxW: number) => [0, 4140, 5520, 6900, 8970, 11000].filter(w => w <= maxW);
 const stepBelow = (w: number, maxW: number) => evSteps(maxW).filter(x => x <= w + 0.01).at(-1) ?? 0;
 

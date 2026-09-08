@@ -5,16 +5,17 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, kw, type Appliance, type Asset, type SimulationView } from './model';
 import { GardenLife } from './life';
+import { electricalFlow, amps, type ElectricalBranch } from './electrical';
 
 type Material = THREE.MeshStandardMaterial;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SUN_DISTANCE = 1000;
 const SUN_RADIUS = SUN_DISTANCE * Math.tan(THREE.MathUtils.degToRad(0.53 / 2));
-const palette = { solar: 0xf6c96d, battery: 0x8dc7ff, ev: 0xba9aef, grid: 0xd5fa66, home: 0xf1f0d5 };
+const palette = { solar: 0xf6c96d, battery: 0x8dc7ff, inverter: 0x6fe0bb, ev: 0xba9aef, grid: 0xd5fa66, home: 0xf1f0d5 };
 const applianceColors = { heatpump: 0xffb279, ac: 0x8ee4e5, kitchen: 0xf6d480, sauna: 0xf49e8e, other: 0xd9dbb9 };
 const applianceNames = { heatpump: 'Värmepump', ac: 'AC', kitchen: 'Kök', sauna: 'Bastu', other: 'Hushåll' };
 const appliancePoints = { heatpump: V(-4, 0.65, -4.8), ac: V(-4, 1.3, -0.9), kitchen: V(-3, 0.65, 2.7), sauna: V(0.6, 0.65, -4), other: V(0.1, 0.65, 0.1) };
-type FlowKey = 'pv' | 'battery' | 'ev' | 'grid' | 'load' | Appliance;
+type FlowKey = ElectricalBranch;
 export class HomeScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -29,6 +30,8 @@ export class HomeScene {
   private life = new GardenLife();
   private indoorLabels: { node: HTMLButtonElement; anchor: THREE.Vector3; appliance: Appliance }[] = [];
   private labels: { node: HTMLButtonElement; anchor: THREE.Vector3; asset: Asset }[] = [];
+  private leaderLayer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  private labelLeaders = new Map<HTMLButtonElement, SVGPathElement>();
   private flows: { curve: THREE.CatmullRomCurve3; tube: THREE.Mesh; beads: THREE.InstancedMesh; key: FlowKey; reverse: number; color: number }[] = [];
   private energyView = false;
   private energyHub!: THREE.Mesh;
@@ -63,6 +66,7 @@ export class HomeScene {
   private visibilityObserver: IntersectionObserver;
   private inViewport = true;
   private view: SimulationView | null = null;
+  private electrical: ReturnType<typeof electricalFlow> | null = null;
   private started = performance.now();
   private disposed = false;
   private lowMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -85,6 +89,9 @@ export class HomeScene {
     this.renderer.domElement.setAttribute('aria-label', 'Interaktiv 3D-modell av huset, solpanelerna, batteriet och bilen. Dra för att rotera och skrolla för att zooma.');
     this.renderer.domElement.setAttribute('role', 'img');
     host.appendChild(this.renderer.domElement);
+    this.leaderLayer.classList.add('scene-label-leaders');
+    this.leaderLayer.setAttribute('aria-hidden', 'true');
+    host.appendChild(this.leaderLayer);
     this.camera.position.set(22, 17, 25);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.copy(this.baseTarget);
@@ -141,17 +148,19 @@ export class HomeScene {
     const rainGeometry = new THREE.BufferGeometry(); rainGeometry.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
     this.rain = new THREE.LineSegments(rainGeometry, new THREE.LineBasicMaterial({ color: 0xa9c9df, transparent: true, opacity: 0.34 }));
     this.rain.visible = false; this.scene.add(this.rain);
-    this.addLabel('solar', V(-0.3, 6.95, -2), 'Solproduktion', '9 kWp');
-    this.addLabel('battery', V(3.45, 1.8, -2.3), 'Batteri', '10 kWh');
-    this.addLabel('ev', V(6.2, 1.4, 4.6), 'Model Y', 'Easee · 11 kW');
-    this.addLabel('grid', V(-4.5, 0.3, 10), 'Elnät', 'SE4');
+    this.addLabel('solar', V(-0.3, 6.95, -2), 'Solpaneler · DC', '9 kWp');
+    this.addLabel('battery', V(3.45, 1.8, -1.3), 'Batteri · DC', '10 kWh');
+    this.addLabel('inverter', V(3.3, 3.05, -3.25), 'Sungrow · DC ↔ AC', '8 kW AC');
+    this.addLabel('ev', V(6.2, 1.4, 4.6), 'Easee → Model Y · AC', '11 kW AC');
+    this.addLabel('grid', V(-4.5, 0.3, 10), 'Elnät · AC', 'SE4');
     this.addLabel('zap', V(1.6, 1.8, 4.6), 'Zap + FTW', 'P1 · styrloop');
     for (const appliance of Object.keys(appliancePoints) as Appliance[]) {
       const node = document.createElement('button'); node.className = 'scene-label indoor-label'; node.dataset.appliance = appliance;
-      node.innerHTML = `<span class="label-dot" style="background:#${applianceColors[appliance].toString(16)}"></span><span><span class="label-name">${applianceNames[appliance]}</span><strong>0 kW</strong></span>`;
+      node.innerHTML = `<span class="label-dot" style="background:#${applianceColors[appliance].toString(16)}"></span><span><span class="label-name">${applianceNames[appliance]}</span><strong>0 kW</strong><small>0 A</small></span>`;
       node.setAttribute('aria-label', `Visa förbrukning för ${applianceNames[appliance]}`);
       node.onclick = () => document.getElementById(`load-${appliance}`)?.focus();
       this.host.appendChild(node); this.indoorLabels.push({ node, appliance, anchor: appliancePoints[appliance].clone().add(V(0, 1.2, 0)) });
+      this.addLeader(node, applianceColors[appliance]);
     }
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
     this.visibilityObserver = new IntersectionObserver(([entry]) => { this.inViewport = entry.isIntersecting; });
@@ -347,6 +356,9 @@ export class HomeScene {
     this.box(0.24, 0.14, 0.025, [2.03, 1.84, 4.875], dark, 0.015);
     this.box(0.16, 0.24, 0.12, [2.31, 1.6, 4.83], orange, 0.035);
     this.box(0.075, 0.025, 0.01, [2.31, 1.64, 4.897], led);
+    // The AC distribution board sits below the meter. Zap carries data only.
+    this.box(0.56, 0.42, 0.18, [2.05, 1.08, 4.83], shell, 0.04);
+    for (let i = 0; i < 5; i++) this.box(0.055, 0.1, 0.025, [1.87 + i * 0.085, 1.08, 4.935], dark, 0.005);
     // Easee wallbox and AC cable to the left rear quarter of the Tesla.
     this.box(0.27, 0.45, 0.2, [3.18, 1.72, 3.9], dark, 0.08);
     this.box(0.025, 0.2, 0.11, [3.33, 1.73, 3.9], led, 0.01);
@@ -474,13 +486,16 @@ export class HomeScene {
     });
   }
   private buildFlows() {
-    const hub = V(2.2, 0.43, 5.9);
+    const hub = V(2.05, 1.08, 4.96);
+    const inverter = V(3.38, 1.8, -3);
     const specs: { key: FlowKey; color: number; reverse: number; points: THREE.Vector3[] }[] = [
-      { key: 'grid', color: palette.grid, reverse: 1, points: [V(-4.5, 0.25, 10), V(-2, 0.24, 9.35), V(2.2, 0.24, 9.3), hub] },
-      { key: 'pv', color: palette.solar, reverse: -1, points: [V(1.6, 5.2, -2.8), V(3.05, 4.1, -3), V(3.4, 2.1, -3), V(3.9, 0.25, -3), V(3.9, 0.24, 4.8), hub] },
-      { key: 'battery', color: palette.battery, reverse: -1, points: [V(3.5, 1.4, -1.8), V(4.3, 0.24, -1.8), V(4.3, 0.24, 5.2), hub] },
-      { key: 'ev', color: palette.ev, reverse: -1, points: [V(5.2, 0.26, 1.1), V(4.8, 0.24, 2.5), V(4.8, 0.24, 5.7), hub] },
-      { key: 'load', color: palette.home, reverse: -1, points: [V(0, 1.1, 4.8), V(0.5, 0.28, 5.5), hub] },
+      { key: 'grid', color: palette.grid, reverse: 1, points: [V(-4.5, 0.45, 10), V(-2, 0.44, 9.35), V(1.6, 0.44, 9.3), V(1.6, 0.44, 5.6), V(2.03, 1.74, 4.98), hub] },
+      { key: 'pv1', color: palette.solar, reverse: 1, points: [V(1.6, 5.2, -4.4), V(3.2, 4.6, -4.4), V(3.55, 2.25, -3.6), inverter] },
+      { key: 'pv2', color: palette.solar, reverse: 1, points: [V(1.6, 5.2, -0.4), V(3.2, 4.6, -0.4), V(3.55, 2.25, -2.4), inverter] },
+      { key: 'battery', color: palette.battery, reverse: 1, points: [inverter, V(3.65, 1.1, -2.9), V(3.65, 0.75, -2.3), V(3.48, 1.2, -1.8)] },
+      { key: 'inverter', color: palette.inverter, reverse: 1, points: [inverter, V(4.25, 1.1, -3.4), V(4.25, 0.44, -2.2), V(4.25, 0.44, 4.8), V(3, 0.44, 5.45), hub] },
+      { key: 'ev', color: palette.ev, reverse: 1, points: [hub, V(3.3, 1.72, 3.9), V(3.6, 0.44, 3.6), V(4.25, 0.44, 1.15), V(4.9, 1.05, 0.85)] },
+      { key: 'load', color: palette.home, reverse: 1, points: [hub, V(0.8, 0.52, 4.9), V(0, 1.1, 4.8)] },
     ];
     for (const key of Object.keys(appliancePoints) as Appliance[]) specs.push({ key, color: applianceColors[key], reverse: -1,
       points: [appliancePoints[key], V(-1.3, 0.51, appliancePoints[key].z), V(-1.3, 0.52, 3.65), V(0, 0.52, 3.7), V(0, 1.1, 4.8)] });
@@ -493,13 +508,19 @@ export class HomeScene {
       beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage); tube.visible = beads.visible = false; this.scene.add(tube, beads);
       this.flows.push({ ...spec, curve, tube, beads });
     }
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 6, 32), new THREE.MeshBasicMaterial({ color: 0xd5fa66 })); ring.rotation.x = -Math.PI / 2; ring.position.copy(hub); this.scene.add(ring); this.energyHub = ring; ring.visible = false;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.025, 6, 32), new THREE.MeshBasicMaterial({ color: 0xd5fa66 })); ring.position.copy(hub); this.scene.add(ring); this.energyHub = ring; ring.visible = false;
   }
   private addLabel(asset: Asset, anchor: THREE.Vector3, name: string, sub: string) {
     const node = document.createElement('button'); node.className = `scene-label label-${asset}`; node.dataset.asset = asset;
-    node.innerHTML = `<span class="label-dot"></span><span><span class="label-name">${name}</span><strong>${sub}</strong></span>`;
+    node.innerHTML = `<span class="label-dot"></span><span><span class="label-name">${name}</span><strong>${sub}</strong><small></small></span>`;
     node.setAttribute('aria-label', `Visa ${name}`); node.onclick = () => this.select(asset); this.host.appendChild(node);
     this.labels.push({ node, anchor, asset });
+    this.addLeader(node, asset === 'zap' ? palette.grid : palette[asset]);
+  }
+  private addLeader(node: HTMLButtonElement, color: number) {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    line.setAttribute('stroke', `#${color.toString(16).padStart(6, '0')}`);
+    this.leaderLayer.appendChild(line); this.labelLeaders.set(node, line);
   }
   private resize() {
     const { width, height } = this.host.getBoundingClientRect();
@@ -508,6 +529,7 @@ export class HomeScene {
   }
   update(view: SimulationView) {
     this.view = view;
+    this.electrical = electricalFlow(view);
     if (this.panelCount !== view.config.panelCount) { this.buildPanels(view.config.panelCount); this.setEnergyView(this.energyView); }
     const batteryScale = Math.max(0.35, view.config.batteryWh / 10000);
     this.storageShell.scale.y = batteryScale; this.storageShell.position.y = 0.23 * (1 - batteryScale);
@@ -560,13 +582,26 @@ export class HomeScene {
     this.host.dataset.energyView = String(this.energyView);
     this.host.dataset.snow = String(this.winterRoot.visible);
     this.host.dataset.fallingLeaves = String(this.fallingLeaves.visible);
-    for (const label of this.indoorLabels) label.node.querySelector('strong')!.textContent = `${kw(view.householdLoads[label.appliance])} kW`;
+    for (const label of this.indoorLabels) {
+      label.node.querySelector('strong')!.textContent = `${kw(view.householdLoads[label.appliance])} kW`;
+      label.node.querySelector('small')!.textContent = `${amps(this.electrical.applianceA[label.appliance])} A · högsta fas`;
+    }
     for (const label of this.labels) {
       const text = label.node.querySelector('strong')!;
       const f = view.flow;
-      const value = label.asset === 'solar' ? `${kw(f.pv)} kW` : label.asset === 'battery' ? `${Math.round(view.physical.batteryWh / view.config.batteryWh * 100)} % · ${Math.abs(f.battery) < 50 ? 'vilar' : f.battery >= 0 ? 'laddar' : 'ger'}`
-        : label.asset === 'ev' ? `${kw(f.ev)} kW` : label.asset === 'grid' ? `${kw(f.grid)} kW ${f.grid >= 0 ? 'in' : 'ut'}` : view.meterOffline ? `P1 saknas · ${Math.round(view.meterAge)} s` : 'P1 → FTW';
+      const e = this.electrical;
+      const value = label.asset === 'solar' ? `${kw(e.pvDcW)} kW`
+        : label.asset === 'battery' ? `${kw(e.batteryDcW)} kW ${f.battery >= 0 ? 'in' : 'ut'}`
+        : label.asset === 'inverter' ? `${kw(e.inverterAcW)} kW ${e.inverterAcW >= 0 ? 'ut' : 'in'}`
+        : label.asset === 'ev' ? `${kw(f.ev)} kW` : label.asset === 'grid' ? `${kw(f.grid)} kW ${f.grid >= 0 ? 'in' : 'ut'}`
+        : view.meterOffline ? `P1 saknas · ${Math.round(view.meterAge)} s` : 'P1 → FTW';
+      const detail = label.asset === 'solar' ? `${e.pvStrings.map(p => amps(p.amps)).join(' / ')} A · MPPT`
+        : label.asset === 'battery' ? `${amps(e.batteryA)} A · ${view.config.batteryV} V`
+        : label.asset === 'inverter' ? `${amps(e.inverterA)} A/fas`
+        : label.asset === 'ev' ? `${amps(e.evA)} A/fas`
+        : label.asset === 'grid' ? `${amps(Math.max(...f.phases.map(Math.abs)))} A · högsta fas` : 'Endast data';
       if (text.textContent !== value) text.textContent = value;
+      label.node.querySelector('small')!.textContent = detail;
       label.node.classList.toggle('selected', view.selectedAsset === label.asset);
     }
   }
@@ -590,8 +625,8 @@ export class HomeScene {
     this.lastDraw = now;
     this.controls.update();
     const elapsed = (now - this.started) / 1000;
-    if (this.view) for (const f of this.flows) {
-      const power = f.key in appliancePoints ? this.view.householdLoads[f.key as Appliance] : this.view.flow[f.key as 'pv' | 'battery' | 'ev' | 'grid' | 'load']; const active = Math.abs(power) > 25;
+    if (this.electrical) for (const f of this.flows) {
+      const power = this.electrical.branchW[f.key]; const active = Math.abs(power) > 25;
       const sign = Math.sign(power) * f.reverse;
       const speed = this.lowMotion ? 0 : (0.04 + Math.min(Math.abs(power) / 40000, 0.18)) * sign;
       f.tube.visible = this.energyView; f.beads.visible = active && this.energyView;
@@ -621,25 +656,36 @@ export class HomeScene {
       this.fallingLeaves.instanceMatrix.needsUpdate = true; this.d.rotation.set(0, 0, 0);
     }
     const width = this.host.clientWidth, height = this.host.clientHeight;
+    const labelInset = Math.max(12, 12 - this.host.offsetLeft);
     const compass = this.host.parentElement?.querySelector<HTMLElement>('.compass div');
     if (compass) { const center = V(0, 0, 0).project(this.camera), north = V(-1, 0, 0).project(this.camera); compass.style.transform = `rotate(${Math.atan2(north.x - center.x, north.y - center.y)}rad)`; }
     const labelRects: { x: number; y: number; w: number; h: number }[] = [];
+    const sceneTools = this.host.parentElement?.querySelector<HTMLElement>('.scene-tools');
+    if (sceneTools) labelRects.push({ x: sceneTools.offsetLeft - this.host.offsetLeft, y: sceneTools.offsetTop - this.host.offsetTop, w: sceneTools.offsetWidth, h: sceneTools.offsetHeight });
     for (const label of [...this.labels, ...this.indoorLabels]) {
       const point = label.anchor.clone().project(this.camera);
       const anchorX = (point.x + 1) * width / 2, anchorY = (1 - point.y) * height / 2;
-      const hidden = 'appliance' in label ? !this.energyView : this.energyView && (label.asset === 'zap' || label.asset === 'grid' || (width < 600 && label.asset === 'battery'));
+      const hidden = ('appliance' in label ? !this.energyView : this.energyView && (label.asset === 'zap' || label.asset === 'grid'))
+        || point.z > 1 || anchorX < 0 || anchorX > width || anchorY < 0 || anchorY > height;
       const w = label.node.offsetWidth, h = label.node.offsetHeight;
       let x = anchorX - w / 2, y = anchorY - h;
+      let placed = false;
       if (!hidden) {
-        const offsets = [[0, 0], [w + 6, 0], [-w - 6, 0], [0, -h - 7], [0, h + 7], [w + 6, -h - 7], [-w - 6, -h - 7], [0, -2 * h - 14]];
-        for (const [dx, dy] of offsets) {
-          const xx = clamp(anchorX - w / 2 + dx, 12, width - w - 12), yy = clamp(anchorY - h + dy, 24, height - h - 65);
-          if (!labelRects.some(r => xx < r.x + r.w + 5 && xx + w + 5 > r.x && yy < r.y + r.h + 5 && yy + h + 5 > r.y)) { x = xx; y = yy; break; }
+        const minY = width < 600 ? 55 : 100, maxY = height - h - 85;
+        const xs = [x, labelInset, width - w - labelInset, ...labelRects.flatMap(r => [r.x - w - 8, r.x + r.w + 8])];
+        const ys = [y, minY, maxY, ...labelRects.flatMap(r => [r.y - h - 8, r.y + r.h + 8])];
+        const candidates = xs.flatMap(xx => ys.map(yy => [clamp(xx, labelInset, width - w - labelInset), clamp(yy, minY, maxY)]));
+        candidates.sort((a, b) => (a[0] - x) ** 2 + (a[1] - y) ** 2 - (b[0] - x) ** 2 - (b[1] - y) ** 2);
+        for (const [xx, yy] of candidates) {
+          if (!labelRects.some(r => xx < r.x + r.w + 5 && xx + w + 5 > r.x && yy < r.y + r.h + 5 && yy + h + 5 > r.y)) { x = xx; y = yy; placed = true; break; }
         }
-        labelRects.push({ x, y, w, h });
+        if (placed) labelRects.push({ x, y, w, h });
       }
       label.node.style.transform = `translate(${x}px, ${y}px)`;
-      label.node.style.visibility = hidden || point.z > 1 || anchorX < 0 || anchorX > width || anchorY < 0 || anchorY > height ? 'hidden' : 'visible';
+      label.node.style.visibility = placed ? 'visible' : 'hidden';
+      const leader = this.labelLeaders.get(label.node)!;
+      leader.style.visibility = placed ? 'visible' : 'hidden';
+      if (placed) leader.setAttribute('d', `M ${anchorX} ${anchorY} L ${clamp(anchorX, x, x + w)} ${clamp(anchorY, y, y + h)}`);
     }
     // The sky follows camera rotation only: no parallax or size change when
     // moving around the house. Draw it first so the house and clouds occlude it.
@@ -653,6 +699,6 @@ export class HomeScene {
     this.disposed = true; cancelAnimationFrame(this.frameId); this.resizeObserver.disconnect(); this.visibilityObserver.disconnect(); this.controls.dispose();
     this.scene.traverse(object => { if (object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(m => m.dispose()); } if (object instanceof THREE.Sprite) { object.material.map?.dispose(); object.material.dispose(); } });
     this.sky.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (object.material as THREE.Material).dispose(); } if (object instanceof THREE.Sprite) { object.material.map?.dispose(); object.material.dispose(); } });
-    this.scene.environment?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); [...this.labels, ...this.indoorLabels].forEach(l => l.node.remove());
+    this.scene.environment?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); this.leaderLayer.remove(); [...this.labels, ...this.indoorLabels].forEach(l => l.node.remove());
   }
 }

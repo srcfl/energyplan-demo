@@ -1,6 +1,6 @@
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 export type WeatherMode = 'historic' | 'clear' | 'cloudy' | 'rain';
-export type Asset = 'home' | 'solar' | 'battery' | 'ev' | 'zap' | 'grid';
+export type Asset = 'home' | 'solar' | 'battery' | 'inverter' | 'ev' | 'zap' | 'grid';
 export type Appliance = 'heatpump' | 'ac' | 'kitchen' | 'sauna' | 'other';
 export type HouseholdLoads = Record<Appliance, number>;
 export type ControlPolicy = 'sourceful' | 'self-consumption' | 'unmanaged';
@@ -9,12 +9,14 @@ export interface SystemConfig {
   evWh: number; evMaxW: number; fuseA: number; startSoc: number; evStartSoc: number;
   evTargetSoc: number; departureHour: number; heatingWPerC: number;
   importAdderOre: number; vat: number; resolutionS: number;
+  pvString1V: number; pvString2V: number; batteryV: number;
 }
 export const DEFAULT_CONFIG: SystemConfig = {
   pvW: 9000, panelCount: 24, inverterW: 8000, batteryWh: 10000, batteryW: 5000,
   evWh: 75000, evMaxW: 11000, fuseA: 20, startSoc: 0.48, evStartSoc: 0.42,
   evTargetSoc: 0.8, departureHour: 7, heatingWPerC: 70,
   importAdderOre: 75, vat: 1.25, resolutionS: 1,
+  pvString1V: 443, pvString2V: 411, batteryV: 200,
 };
 export interface Weather { ghi: number; tilted: number; cloud: number; temp: number; wind: number; rain: number; sun: number; azimuth: number; }
 export interface Dataset {
