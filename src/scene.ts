@@ -8,6 +8,8 @@ import { GardenLife } from './life';
 
 type Material = THREE.MeshStandardMaterial;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const SUN_DISTANCE = 1000;
+const SUN_RADIUS = SUN_DISTANCE * Math.tan(THREE.MathUtils.degToRad(0.53 / 2));
 const palette = { solar: 0xf6c96d, battery: 0x8dc7ff, ev: 0xba9aef, grid: 0xd5fa66, home: 0xf1f0d5 };
 const applianceColors = { heatpump: 0xffb279, ac: 0x8ee4e5, kitchen: 0xf6d480, sauna: 0xf49e8e, other: 0xd9dbb9 };
 const applianceNames = { heatpump: 'Värmepump', ac: 'AC', kitchen: 'Kök', sauna: 'Bastu', other: 'Hushåll' };
@@ -17,6 +19,8 @@ export class HomeScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(34, 1, 0.1, 150);
+  private sky = new THREE.Scene();
+  private skyCamera = new THREE.PerspectiveCamera(34, 1, 0.1, SUN_DISTANCE * 2);
   private controls: OrbitControls;
   private staticRoot = new THREE.Group();
   private houseRoot = new THREE.Group();
@@ -108,7 +112,7 @@ export class HomeScene {
     Object.assign(this.sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 70 });
     this.sun.shadow.bias = -0.0002; this.sun.shadow.normalBias = 0.035;
     this.scene.add(this.sun);
-    const sunDisk = new THREE.Mesh(new THREE.SphereGeometry(0.48, 48, 32), new THREE.MeshBasicMaterial({ color: 0xffeac3, toneMapped: false }));
+    const sunDisk = new THREE.Mesh(new THREE.SphereGeometry(SUN_RADIUS, 48, 32), new THREE.MeshBasicMaterial({ color: 0xffeac3, toneMapped: false }));
     this.sunVisual.add(sunDisk);
     const glowCanvas = document.createElement('canvas'); glowCanvas.width = glowCanvas.height = 128;
     const glowContext = glowCanvas.getContext('2d')!;
@@ -116,7 +120,8 @@ export class HomeScene {
     gradient.addColorStop(0, 'rgba(255,226,162,.65)'); gradient.addColorStop(0.3, 'rgba(255,205,115,.2)'); gradient.addColorStop(1, 'rgba(255,193,94,0)');
     glowContext.fillStyle = gradient; glowContext.fillRect(0, 0, 128, 128);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCanvas), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-    glow.scale.set(3.5, 3.5, 1); this.sunVisual.add(glow); this.scene.add(this.sunVisual);
+    glow.scale.set(SUN_RADIUS * 8, SUN_RADIUS * 8, 1); this.sunVisual.add(glow); this.sky.add(this.sunVisual);
+    this.sunVisual.visible = false;
     this.walls = this.mat(0xe4e3cc, 0.9);
     this.roof = this.mat(0x50554b, 0.87);
     this.windows = this.mat(0x78929a, 0.18, 0.65); this.windows.emissive.set(0xe5a04e);
@@ -151,6 +156,7 @@ export class HomeScene {
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
     this.visibilityObserver = new IntersectionObserver(([entry]) => { this.inViewport = entry.isIntersecting; });
     this.visibilityObserver.observe(host);
+    this.renderer.autoClear = false;
     this.frameId = requestAnimationFrame(this.draw);
   }
   private mat(color: number, roughness = 0.7, metalness = 0): Material { return new THREE.MeshStandardMaterial({ color, roughness, metalness }); }
@@ -498,6 +504,7 @@ export class HomeScene {
   private resize() {
     const { width, height } = this.host.getBoundingClientRect();
     this.renderer.setSize(width, height); this.camera.aspect = width / Math.max(1, height); this.camera.updateProjectionMatrix();
+    this.skyCamera.aspect = this.camera.aspect; this.skyCamera.updateProjectionMatrix();
   }
   update(view: SimulationView) {
     this.view = view;
@@ -512,16 +519,18 @@ export class HomeScene {
     this.host.dataset.inverterKw = String(view.config.inverterW / 1000);
     this.host.dataset.fuseTripped = String(view.fuseTripped);
     const daylight = clamp(view.weather.sun * 2, 0, 1);
-    this.sun.intensity = (0.1 + daylight * 3) * (1 - view.weather.cloud * 0.006);
+    this.sun.intensity = view.weather.sun > 0 ? (0.1 + daylight * 3) * (1 - view.weather.cloud * 0.006) : 0;
     this.ambient.intensity = 0.6 + daylight * 1.2;
     this.scene.environmentIntensity = 0.2 + daylight * 0.48;
     this.windows.emissiveIntensity = view.fuseTripped ? 0 : (1 - daylight) * 1.5 + 0.03;
     // The panel roof faces +X = south. +Z is east. Solar azimuth is zero
     // at south, negative in the morning and positive in the afternoon.
-    this.sun.position.set(Math.cos(view.weather.azimuth) * 24, Math.max(0.2, view.weather.sun * 32), -Math.sin(view.weather.azimuth) * 24);
-    this.sunVisual.position.set(Math.cos(view.weather.azimuth) * 14, 7 + view.weather.sun * 5, -Math.sin(view.weather.azimuth) * 14);
+    const elevationSin = clamp(view.weather.sun, -1, 1);
+    const horizontal = Math.sqrt(1 - elevationSin * elevationSin);
+    const sunDirection = V(horizontal * Math.cos(view.weather.azimuth), elevationSin, -horizontal * Math.sin(view.weather.azimuth));
+    this.sun.position.copy(sunDirection).multiplyScalar(35);
+    this.sunVisual.position.copy(sunDirection).multiplyScalar(SUN_DISTANCE);
     this.sunVisual.visible = view.weather.sun > 0.02 && view.weather.cloud < 80;
-    this.sunVisual.scale.setScalar(0.9 + (1 - daylight) * 0.3);
     this.solarCells.emissiveIntensity = Math.min(0.28, -view.flow.pv / 26000);
     this.sun.color.set(daylight < 0.5 ? 0xffc281 : 0xffecd0);
     this.lights.forEach(l => { l.intensity = view.fuseTripped ? 0 : (1 - daylight) * 10; });
@@ -632,11 +641,18 @@ export class HomeScene {
       label.node.style.transform = `translate(${x}px, ${y}px)`;
       label.node.style.visibility = hidden || point.z > 1 || anchorX < 0 || anchorX > width || anchorY < 0 || anchorY > height ? 'hidden' : 'visible';
     }
+    // The sky follows camera rotation only: no parallax or size change when
+    // moving around the house. Draw it first so the house and clouds occlude it.
+    this.skyCamera.quaternion.copy(this.camera.quaternion);
+    this.renderer.clear();
+    this.renderer.render(this.sky, this.skyCamera);
+    this.renderer.clearDepth();
     this.renderer.render(this.scene, this.camera); this.frameId = requestAnimationFrame(this.draw);
   };
   dispose() {
     this.disposed = true; cancelAnimationFrame(this.frameId); this.resizeObserver.disconnect(); this.visibilityObserver.disconnect(); this.controls.dispose();
     this.scene.traverse(object => { if (object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments) { object.geometry.dispose(); (Array.isArray(object.material) ? object.material : [object.material]).forEach(m => m.dispose()); } if (object instanceof THREE.Sprite) { object.material.map?.dispose(); object.material.dispose(); } });
+    this.sky.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); (object.material as THREE.Material).dispose(); } if (object instanceof THREE.Sprite) { object.material.map?.dispose(); object.material.dispose(); } });
     this.scene.environment?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); [...this.labels, ...this.indoorLabels].forEach(l => l.node.remove());
   }
 }
