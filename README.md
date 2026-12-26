@@ -1,6 +1,8 @@
 # Sourceful Energy Lab
 
-[Open the demo](https://srcfl.github.io/energyplan-demo/)
+**The demo has moved to [slides.sourceful.energy/energyplan-demo](https://slides.sourceful.energy/energyplan-demo).**
+The old address, <https://srcfl.github.io/energyplan-demo/>, leads there: see `forward/`.
+What follows is about the old one, which is no longer published.
 
 An interactive home energy demo with the real Energyplan 0.2.1 forecasting and
 optimization worker running locally in WebAssembly. The browser renders a 3D
